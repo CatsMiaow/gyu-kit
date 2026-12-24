@@ -27,3 +27,18 @@ jobs:
       - run: claude plugin validate .
       - run: claude plugin test .
       - run: node --test hooks/take-note.test.mjs
+
+  # A raised version becomes a release with notes in a fixed form. See scripts/release.sh.
+  release:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: sh scripts/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
