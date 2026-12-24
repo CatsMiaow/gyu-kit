@@ -1,0 +1,6 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+while read -r _ head ref base; do
+  [ "$ref" = refs/heads/main ] || continue
+  sh scripts/check-version.sh "$base" "$head" </dev/null || exit 1
+done

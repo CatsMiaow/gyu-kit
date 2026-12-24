@@ -1,0 +1,237 @@
+import { expect, mock, test } from 'claude-code/testing';
+import type { Engine } from 'claude-code/testing';
+import type { On } from 'claude-code';
+
+const TOOL = 'mcp__gyu-kit__compact_before_next';
+const ON = { options: { compact: true } };
+const end = ($: Engine, reason: 'answer' | 'aborted' = 'answer', agentId?: string) =>
+  $.turn.complete({
+    answer: 'done',
+    durationMs: 1,
+    isAborted: reason === 'aborted',
+    turnId: 't',
+    reason,
+    ...(agentId === undefined ? {} : { agentId }),
+  });
+
+// Stands in for the engine: records compactions and sent prompts in order.
+function engine(on: On, compact: () => void = () => undefined, tokens = 300_000) {
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000, tokens } } }) as never);
+  const box = { text: '' };
+  const seen: string[] = [];
+  const prompts: (readonly string[])[] = [];
+  const clock = mock.clock(on);
+  mock.env(on, {});
+  on('turn.complete', (_, e) => ({ text: e.answer }));
+  on('command.run', { command: 'compact' }, (_, e) => {
+    seen.push(`compact ${e.args}`);
+    compact();
+
+    return { text: '' };
+  });
+  on('prompt.read', () => ({ value: { text: box.text, cursor: 0 } }));
+  on('prompt.fill', (_, e) => {
+    box.text = e.text;
+
+    return { isFilled: true, text: e.text, cursor: 0 };
+  });
+  on('ui.toast', () => ({ value: undefined }));
+  on('prompt.submit', (_, e) => {
+    seen.push(`sent ${e.text}`);
+    prompts.push(e.context ?? []);
+
+    return { text: e.text };
+  });
+
+  return {
+    seen,
+    box,
+    prompts,
+    later: async () => {
+      await clock.advance(250);
+      await clock.advance(350);
+    },
+  };
+}
+
+test('compacts once the turn has ended, then sends the next task', ON, async ($, on) => {
+  const { seen, later } = engine(on);
+  expect(await $.tool.call({ tool: TOOL, next: 'Fix the docs' })).toMatchObject({ isEnd: true });
+  expect(seen).toHaveLength(0);
+  await end($);
+  await later();
+  expect(seen).toHaveLength(2);
+  expect(seen[0]).toContain('compact A different task follows as the next prompt: Fix the docs');
+  expect(seen[1]).toContain('Fix the docs');
+
+  // A task that was sent is not sent again after the next turn.
+  await end($);
+  await later();
+  expect(seen).toHaveLength(2);
+});
+
+test('sends the next task even if compaction fails', ON, async ($, on) => {
+  const { seen, later } = engine(on, () => {
+    throw new Error('test');
+  });
+  await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  await end($);
+  await later();
+  expect(seen.at(-1)).toContain('sent');
+});
+
+test('neither compacts nor sends the task when the user stopped the turn', ON, async ($, on) => {
+  const { seen, later } = engine(on);
+  await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  await end($, 'aborted');
+  await end($);
+  await later();
+  expect(seen).toHaveLength(0);
+});
+
+test('does not compact when a turn of a subagent ends', ON, async ($, on) => {
+  const { seen, later } = engine(on);
+  await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  await end($, 'answer', 'a1');
+  await later();
+  expect(seen).toHaveLength(0);
+  await end($);
+  await later();
+  expect(seen).toHaveLength(2);
+});
+
+test('refuses an empty task and calls from a subagent', ON, async ($, on) => {
+  engine(on);
+  expect((await $.tool.call({ tool: TOOL, next: ' ' })).text).toContain('`next` is empty');
+  expect((await $.tool.call({ tool: TOOL, next: 'x', agentId: 'a1' })).text).toContain('main conversation');
+});
+
+test('adds the tool only where the feature is on, and only in interactive sessions', async ($, on) => {
+  const env: Record<string, string> = {};
+  const tools: string[] = [];
+  on('env.get', (_, e) => ({ value: env[e.name] }));
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
+  on('command.register', (_, e) => ({ value: { command: e.name } }));
+  on('tool.register', (_, e) => {
+    tools.push(e.name);
+
+    return { value: { tool: e.name } as never };
+  });
+  const start = (isInteractive: boolean) => $.session.start({ cwd: '/x', surface: isInteractive ? 'terminal' : null, isInteractive });
+  await start(true);
+  expect(tools).toHaveLength(0);
+  env.GYU_KIT_COMPACT = 'on';
+  await start(false);
+  expect(tools).toHaveLength(0);
+  await start(true);
+  expect(tools).toEqual(['compact_before_next']);
+});
+
+test('after Esc, clears the command that came back to the prompt box and does not send the task', ON, async ($, on) => {
+  const { seen, box, later } = engine(on, () => {
+    box.text = '/compact A different task follows as the next prompt: Fix the docs';
+  });
+  await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  await end($);
+  await later();
+  expect(seen).toHaveLength(1);
+  expect(box.text).toBe('');
+});
+
+test('keeps what the user typed while compacting', ON, async ($, on) => {
+  const { seen, box, later } = engine(on, () => {
+    box.text = 'By the way';
+  });
+  await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  await end($);
+  await later();
+  expect(seen).toHaveLength(2);
+  expect(box.text).toBe('By the way');
+});
+
+test('below the default size (300k tokens), lets the agent start the task in the same turn', ON, async ($, on) => {
+  const { seen, later } = engine(on, undefined, 299_999);
+  const done = await $.tool.call({ tool: TOOL, next: 'Fix the docs' });
+  expect(done.isEnd).toBe(undefined);
+  expect(done.result).toContain('Start the new task now');
+  await end($);
+  await later();
+  expect(seen).toHaveLength(0);
+});
+
+test('takes the size from the plugin options', { options: { compact: true, compactMinTokens: 100_000 } }, async ($, on) => {
+  engine(on, undefined, 100_000);
+  expect((await $.tool.call({ tool: TOOL, next: 'Fix the docs' })).isEnd).toBe(true);
+});
+
+test('/gyu-compact shows and changes the size', async ($, on) => {
+  const saved: unknown[] = [];
+  on('env.get', () => ({ value: 'on' }));
+  on('config.set', (_, e) => {
+    saved.push([e.key, e.value]);
+
+    return { value: e.value };
+  });
+  const run = async (args: string) =>
+    (
+      await $.command.run({
+        command: 'gyu-compact',
+        args,
+        origin: { kind: 'composer' },
+        presentation: { isFullscreen: false, columns: 80 },
+      })
+    ).text;
+
+  expect(await run('')).toContain('300k tokens or more');
+  expect(saved).toHaveLength(0);
+  for (const arg of ['400k', '1M', '250000', '0']) await run(arg);
+  expect(saved).toEqual([400_000, 1_000_000, 250_000, 0].map((value) => ['gyu-kit.compactMinTokens', value]));
+  // A missing unit or anything unreadable is not saved.
+  for (const arg of ['300', 'off', '-5k', 'lots']) expect(await run(arg)).toContain('300k');
+  expect(saved).toHaveLength(4);
+});
+
+test('a session that still lists the tool cannot use it once the feature is off', { options: { compact: true } }, async ($, on) => {
+  on('env.get', (_, e) => ({ value: e.name === 'GYU_KIT_COMPACT' ? 'off' : undefined }));
+  expect((await $.tool.call({ tool: TOOL, next: 'Fix the docs' })).text).toContain('turned this off');
+});
+
+const submit = ($: Engine, more: Partial<Parameters<Engine['prompt']['submit']>[0]> = {}) =>
+  $.prompt.submit({ text: 'Fix the docs', wait: true, origin: { kind: 'composer' }, ...more });
+
+/** Starts a session, which adds the tool where the feature is on. */
+function begin($: Engine, on: On) {
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
+  on('command.register', (_, e) => ({ value: { command: e.name } }));
+  on('tool.register', (_, e) => ({ value: { tool: e.name } as never }));
+
+  return () => $.session.start({ cwd: '/x', surface: 'terminal', isInteractive: true });
+}
+
+test('reminds the agent of the tool, with the size, only in a large conversation', ON, async ($, on) => {
+  const { prompts } = engine(on, undefined, 300_000);
+  await begin($, on)();
+  await submit($);
+  expect(prompts.at(-1)?.at(-1)).toContain('about 300k tokens');
+});
+
+test('adds no reminder below the size', ON, async ($, on) => {
+  const { prompts } = engine(on, undefined, 299_999);
+  await begin($, on)();
+  await submit($);
+  expect(prompts).toEqual([[]]);
+});
+
+test('adds no reminder for a command or an attachment, which would not survive the compaction', ON, async ($, on) => {
+  const { prompts } = engine(on);
+  await begin($, on)();
+  await submit($, { command: { name: 'review' } as never });
+  await submit($, { attachments: [{} as never] });
+  expect(prompts).toEqual([[], []]);
+});
+
+test('adds no reminder while the feature is off, or while the session does not have the tool yet', ON, async ($, on) => {
+  const { prompts } = engine(on);
+  await submit($);
+  expect(prompts).toEqual([[]]);
+});

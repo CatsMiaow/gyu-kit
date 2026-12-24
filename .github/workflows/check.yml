@@ -1,0 +1,29 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The version goes up when the plugin changes
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.before }}
+        run: sh scripts/check-version.sh "$BASE" "$GITHUB_SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code
+      - run: claude plugin validate .
+      - run: claude plugin test .
+      - run: node --test hooks/take-note.test.mjs

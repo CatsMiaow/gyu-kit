@@ -1,0 +1,46 @@
+{
+  "name": "gyu-kit",
+  "version": "1.0.0",
+  "description": "Four opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact between tasks, hand You should know notes to the agent, and send fixable rm confirmations back to it. Everything is off until you turn it on with /gyu-kit.",
+  "author": {
+    "name": "CatsMiaow",
+    "url": "https://github.com/CatsMiaow"
+  },
+  "repository": "https://github.com/CatsMiaow/gyu-kit",
+  "license": "MIT",
+  "keywords": ["compact", "context", "hooks", "you-should-know", "permissions"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "ledger": {
+      "type": "boolean",
+      "title": "Keep dead ends and references through compactions",
+      "description": "Adds a section to every compaction summary and carries earlier items over word for word. Writes files to .claude/gyu-kit/ in the project.",
+      "default": false
+    },
+    "compact": {
+      "type": "boolean",
+      "title": "Let the agent compact between two tasks",
+      "description": "Before unrelated new work, the agent can compact the conversation and carry on with the new task.",
+      "default": false
+    },
+    "compactMinTokens": {
+      "type": "number",
+      "title": "Smallest conversation to compact between tasks (tokens)",
+      "description": "Smaller conversations are not compacted between tasks. 0 compacts at any size. Same as /gyu-compact 300k.",
+      "default": 300000,
+      "min": 0
+    },
+    "ysk": {
+      "type": "boolean",
+      "title": "Hand You should know notes to the agent",
+      "description": "Passes the notes of the built-in You should know plugin to the agent and closes their cards. That plugin is off by default; turn it on with /plugin enable cc-plugin-you-should-know@builtin.",
+      "default": false
+    },
+    "bash": {
+      "type": "boolean",
+      "title": "Send fixable rm confirmations back to the agent",
+      "description": "Instead of asking you, tells the agent how to rewrite a risky rm. In bypass mode the rewritten command can then run without asking you.",
+      "default": false
+    }
+  }
+}

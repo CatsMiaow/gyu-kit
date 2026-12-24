@@ -1,0 +1,15 @@
+{
+  "name": "catsmiaow",
+  "owner": {
+    "name": "CatsMiaow",
+    "url": "https://github.com/CatsMiaow"
+  },
+  "description": "Claude Code plugins by CatsMiaow",
+  "plugins": [
+    {
+      "name": "gyu-kit",
+      "source": "./",
+      "description": "Four opt-in helpers for long Claude Code sessions: ledger, compact, ysk and bash. Everything is off until you turn it on with /gyu-kit."
+    }
+  ]
+}
