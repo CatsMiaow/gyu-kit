@@ -1,14 +1,14 @@
 {
   "name": "gyu-kit",
-  "version": "1.0.0",
-  "description": "Four opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact between tasks, hand You should know notes to the agent, and send fixable rm confirmations back to it. Everything is off until you turn it on with /gyu-kit.",
+  "version": "1.1.0",
+  "description": "Three opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact between tasks, and hand You should know notes to the agent. Everything is off until you turn it on with /gyu-kit.",
   "author": {
     "name": "CatsMiaow",
     "url": "https://github.com/CatsMiaow"
   },
   "repository": "https://github.com/CatsMiaow/gyu-kit",
   "license": "MIT",
-  "keywords": ["compact", "context", "hooks", "you-should-know", "permissions"],
+  "keywords": ["compact", "context", "hooks", "you-should-know"],
   "types": "./types/index.d.ts",
   "userConfig": {
     "ledger": {
@@ -34,12 +34,6 @@
       "type": "boolean",
       "title": "Hand You should know notes to the agent",
       "description": "Passes the notes of the built-in You should know plugin to the agent and closes their cards. That plugin is off by default; turn it on with /plugin enable cc-plugin-you-should-know@builtin.",
-      "default": false
-    },
-    "bash": {
-      "type": "boolean",
-      "title": "Send fixable rm confirmations back to the agent",
-      "description": "Instead of asking you, tells the agent how to rewrite a risky rm. In bypass mode the rewritten command can then run without asking you.",
       "default": false
     }
   }

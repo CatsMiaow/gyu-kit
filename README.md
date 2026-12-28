@@ -7,9 +7,8 @@ A Claude Code plugin that takes over the small jobs you do by hand in long sessi
 | [`ysk`](#ysk-send-you-should-know-notes-to-claude-automatically) | Watch for You should know cards and send them to Claude | Claude gets the notes while it works |
 | [`ledger`](#ledger-keep-rejected-approaches-through-compaction) | Explain again what you already ruled out, after each compaction | Rejected approaches and sources are carried over |
 | [`compact`](#compact-let-claude-compact-between-tasks) | Check the context after each task and type `/compact` | Claude compacts by itself before it starts unrelated work |
-| [`bash`](#bash-let-claude-fix-a-risky-rm) | Answer `rm` confirmations, even in bypass mode | Claude rewrites the command and goes on |
 
-All four stay off until you turn them on.
+All three stay off until you turn them on.
 
 ## Install
 
@@ -49,7 +48,6 @@ Name the feature, `on` or `off`, and where it should apply:
 ysk     on   hand You should know notes to the agent (.claude/settings.json)
 ledger  on   keep dead ends and references through compactions (global)
 compact off  let the agent compact between two tasks (default)
-bash    off  send fixable rm confirmations back to the agent (default)
 ```
 
 ## `ysk`: send You should know notes to Claude automatically
@@ -169,38 +167,6 @@ The size applies to all your projects. The minimum is `10k`, and `0` means any s
 - Checking the size uses no tokens. Above the set size, gyu-kit adds a line to each message you type, to ask Claude for its judgement. Messages with an attachment or from Remote Control do not get that line.
 - If automatic compaction is set to a smaller size than this one (see `/autocompact`), that always runs first and this feature does nothing.
 
-## `bash`: let Claude fix a risky `rm`
-
-❌ **Without `bash`**
-
-- Even in bypass mode, Claude Code asks you before a command like `rm -rf $DIR/*`, because an empty variable would make it delete the wrong files.
-- The work stops until you answer, even if Claude only has to write the command differently.
-
-✅ **With `bash`**
-
-- Claude gets the question back, together with the reason and a safer way to write the command.
-- Claude is told to look at the files first, and to delete only what this task created or what you asked it to delete. It should keep files that were edited by hand or whose origin it does not know, and tell you about them.
-- Claude rewrites the command and goes on.
-- Every other question still comes to you, and gyu-kit never approves a command itself.
-
-👍 **What you gain**
-
-- The work goes on while you are away from the keyboard.
-- You see only the questions that Claude cannot settle by rewriting the command.
-
-> [!WARNING]
-> What gets deleted is up to Claude. The points above are instructions to Claude, and **gyu-kit does not enforce where it can delete**. In bypass mode, the rewritten command runs without asking you once it passes Claude Code's own check. That check makes sure that a variable is not empty, but not which folder it holds, so `DIR=$HOME; rm -rf "${DIR:?}"/*` passes. Leave this feature off if you have no backup. To limit what Claude can reach, run Claude Code in a [container or virtual machine](https://code.claude.com/docs/en/sandbox-environments).
-
-| Claude Code asks about | With `bash` on |
-| --- | --- |
-| An `rm` or `rmdir` it knows how to rewrite: a variable that may be empty, a command substitution, a relative path after `cd` | 🤖 goes back to Claude |
-| A command it cannot parse, without a word like `rm`, `delete` or `unlink` | 🤖 goes back to Claude |
-| A command it cannot parse, with such a word | 🙋 asks you |
-| Your home folder, `/usr` and other critical folders | 🙋 asks you |
-| Anything else | 🙋 asks you |
-
-gyu-kit recognizes the questions by their English wording. If an update changes the wording, you are asked as before.
-
 ## Settings in detail
 
 | Command | What it does |
@@ -214,11 +180,11 @@ The `global` settings are also in the `/config` menu.
 For `project` and `local`, `/gyu-kit` writes variables to the `env` of the settings file. You can write them yourself. Only `on` and `off` count:
 
 ```json
-{ "env": { "GYU_KIT_YSK": "on", "GYU_KIT_LEDGER": "on", "GYU_KIT_COMPACT": "off", "GYU_KIT_BASH": "off" } }
+{ "env": { "GYU_KIT_YSK": "on", "GYU_KIT_LEDGER": "on", "GYU_KIT_COMPACT": "off" } }
 ```
 
 - The same variables in `~/.claude/settings.json` apply to all projects and win over `/gyu-kit ... global`.
-- A repository you trust can turn features on for you this way, including `bash`. `/gyu-kit` shows which file did it, and `/gyu-kit bash off local` overrides it.
+- A repository you trust can turn features on for you this way. `/gyu-kit` shows which file did it, and `/gyu-kit ledger off local` overrides it.
 - Open sessions pick up a change by themselves, with two exceptions. After turning on `compact` for a project, run `/reload-plugins` in them. A session where you used `/gyu-ysk on` or `off` keeps that choice.
 
 ## Privacy

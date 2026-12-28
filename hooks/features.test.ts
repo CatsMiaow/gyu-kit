@@ -43,61 +43,58 @@ const rowOf = (text: string, feature: string) => text.split('\n').find((line) =>
 test('everything is off after installing', async ($, on) => {
   world(on);
   const text = await run($);
-  for (const feature of ['ysk', 'ledger', 'compact', 'bash']) expect(rowOf(text, feature)).toMatch(/ off .*\(default\)$/);
+  for (const feature of ['ysk', 'ledger', 'compact']) expect(rowOf(text, feature)).toMatch(/ off .*\(default\)$/);
 });
 
 test(
   'shows where each value comes from; the project wins over global, and this session over both',
-  { options: { ledger: true, bash: true } },
+  { options: { ledger: true, compact: true } },
   async ($, on) => {
-    world(
-      on,
-      { [PROJECT]: '{"env":{"GYU_KIT_BASH":"off","GYU_KIT_COMPACT":"on"}}', [LOCAL]: '{"env":{"GYU_KIT_COMPACT":"off"}}' },
-      { GYU_KIT_YSK: 'on' },
-    );
+    const { files } = world(on, { [PROJECT]: '{"env":{"GYU_KIT_COMPACT":"off"}}' }, { GYU_KIT_YSK: 'on' });
     const text = await run($);
     expect(rowOf(text, 'ledger')).toMatch(/ on .*\(global\)$/);
-    expect(rowOf(text, 'bash')).toMatch(/ off .*\(\.claude\/settings\.json\)$/);
-    expect(rowOf(text, 'compact')).toMatch(/ off .*\(\.claude\/settings\.local\.json\)$/);
+    expect(rowOf(text, 'compact')).toMatch(/ off .*\(\.claude\/settings\.json\)$/);
     expect(rowOf(text, 'ysk')).toMatch(/ on .*\(GYU_KIT_YSK in the environment\)$/);
+    files[LOCAL] = '{"env":{"GYU_KIT_COMPACT":"on"}}';
+    expect(rowOf(await run($), 'compact')).toMatch(/ on .*\(\.claude\/settings\.local\.json\)$/);
   },
 );
 
 test('global is saved as a plugin option, and it says so when this project overrides it', async ($, on) => {
-  const { files, saved } = world(on, { [PROJECT]: '{"env":{"GYU_KIT_BASH":"off"}}' });
+  const { files, saved } = world(on, { [PROJECT]: '{"env":{"GYU_KIT_COMPACT":"off"}}' });
   expect(await run($, 'ledger on global')).toBe('ledger is now on for every project.');
-  expect(await run($, 'bash on global')).toContain('In this project it stays off: .claude/settings.json sets GYU_KIT_BASH');
+  expect(await run($, 'compact on global')).toContain('In this project it stays off: .claude/settings.json sets GYU_KIT_COMPACT');
   expect(saved).toEqual([
     ['gyu-kit.ledger', true],
-    ['gyu-kit.bash', true],
+    ['gyu-kit.compact', true],
   ]);
-  expect(files).toEqual({ [PROJECT]: '{"env":{"GYU_KIT_BASH":"off"}}' });
+  expect(files).toEqual({ [PROJECT]: '{"env":{"GYU_KIT_COMPACT":"off"}}' });
 });
 
 test('project and local change one variable in the settings file and keep the rest, indentation included', async ($, on) => {
   const before = { permissions: { allow: ['Bash(ls)'] }, env: { OTHER: '1' }, hooks: {} };
   const { files, saved } = world(on, { [PROJECT]: `${JSON.stringify(before, null, 4)}\n` });
-  expect(await run($, 'bash on project')).toContain('for this project (.claude/settings.json)');
-  expect(files[PROJECT]).toBe(`${JSON.stringify({ ...before, env: { OTHER: '1', GYU_KIT_BASH: 'on' } }, null, 4)}\n`);
+  expect(await run($, 'ledger on project')).toContain('for this project (.claude/settings.json)');
+  expect(files[PROJECT]).toBe(`${JSON.stringify({ ...before, env: { OTHER: '1', GYU_KIT_LEDGER: 'on' } }, null, 4)}\n`);
 
   // Creates the file if there is none.
-  expect(await run($, 'bash off local')).toContain('Make sure git ignores it');
-  expect(files[LOCAL]).toBe('{\n  "env": {\n    "GYU_KIT_BASH": "off"\n  }\n}\n');
-  expect(await run($, 'bash on project')).toContain('In this project it stays off: .claude/settings.local.json');
+  expect(await run($, 'ledger off local')).toContain('Make sure git ignores it');
+  expect(files[LOCAL]).toBe('{\n  "env": {\n    "GYU_KIT_LEDGER": "off"\n  }\n}\n');
+  expect(await run($, 'ledger on project')).toContain('In this project it stays off: .claude/settings.local.json');
   expect(saved).toEqual([]);
 });
 
 for (const text of ['{ // comment\n}', '[]', '{"env":"x"}'])
   test(`leaves a settings file it cannot understand as it is: ${text}`, async ($, on) => {
     const { files } = world(on, { [PROJECT]: text });
-    expect(await run($, 'bash on project')).toContain('Not changed');
+    expect(await run($, 'ledger on project')).toContain('Not changed');
     expect(files[PROJECT]).toBe(text);
   });
 
 test('changes the file a linked settings file points to', async ($, on) => {
   const { files } = world(on, { '/shared/settings.json': '{}' }, {}, { [PROJECT]: '/shared/settings.json' });
-  expect(await run($, 'bash on project')).toContain('a link to /shared/settings.json');
-  expect(files).toEqual({ '/shared/settings.json': '{\n  "env": {\n    "GYU_KIT_BASH": "on"\n  }\n}\n' });
+  expect(await run($, 'ledger on project')).toContain('a link to /shared/settings.json');
+  expect(files).toEqual({ '/shared/settings.json': '{\n  "env": {\n    "GYU_KIT_LEDGER": "on"\n  }\n}\n' });
 });
 
 test('says so when /gyu-ysk still decides for this session', async ($, on) => {
@@ -131,7 +128,7 @@ test('turning on ysk says what keeps You should know from writing notes', async 
   plugins = listed('disabled');
   expect(await run($, 'ysk on global')).toContain('/plugin enable cc-plugin-you-should-know@builtin');
   expect(await run($, 'ysk off global')).toBe('ysk is now off for every project.');
-  expect(await run($, 'bash on global')).toBe('bash is now on for every project.');
+  expect(await run($, 'ledger on global')).toBe('ledger is now on for every project.');
 });
 
 test('says so when the session was started with the variable', async ($, on) => {
@@ -147,7 +144,7 @@ test('ignores values other than on and off', async ($, on) => {
 
 test('asks for all three words instead of guessing where to save', async ($, on) => {
   const { files, saved } = world(on);
-  for (const args of ['bash', 'bash on', 'bash on here', 'bash maybe global', 'toString on global', 'bash on global now'])
+  for (const args of ['ledger', 'ledger on', 'ledger on here', 'ledger maybe global', 'toString on global', 'ledger on global now'])
     expect(await run($, args)).toContain('Usage: /gyu-kit');
   expect(files).toEqual({});
   expect(saved).toEqual([]);

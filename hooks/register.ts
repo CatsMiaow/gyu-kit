@@ -1,6 +1,5 @@
 import type { Register } from 'claude-code';
 
-import { bash } from './bash';
 import { compact, compactCommand } from './compact';
 import { features, featuresCommand } from './features';
 import { ledger } from './ledger';
@@ -19,5 +18,4 @@ export const register: Register = (on, options) => {
   ysk(on, options);
   ledger(on, options);
   compact(on, options);
-  bash(on, options);
 };

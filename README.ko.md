@@ -7,9 +7,8 @@
 | [`ysk`](#ysk-you-should-know-카드를-claude에게-자동으로-넘기기) | You should know 카드를 지켜보다가 Claude에게 보내기 | Claude가 일하는 도중에 카드 내용을 바로 넘기기 |
 | [`ledger`](#ledger-압축해도-버린-방법을-기억하기) | 압축된 뒤에 이미 버린 방법을 다시 설명하기 | 버린 방법과 출처를 다음 압축으로 그대로 넘기기 |
 | [`compact`](#compact-작업-사이의-압축을-claude에게-맡기기) | 컨텍스트 사용량을 확인하고 `/compact` 입력하기 | 다른 일을 시작하기 전에 스스로 압축하기 |
-| [`bash`](#bash-위험한-rm을-claude가-고치게-하기) | bypass 모드에서도 뜨는 `rm` 확인 창에 답하기 | Claude가 명령을 고쳐 쓰고 이어서 진행하기 |
 
-네 기능 모두 직접 켜기 전에는 꺼져 있습니다.
+세 기능 모두 직접 켜기 전에는 꺼져 있습니다.
 
 ## 설치
 
@@ -49,7 +48,6 @@ macOS의 Claude Code 2.1.357에서 만들었습니다. mod(훅 모듈)를 지원
 ysk     on   hand You should know notes to the agent (.claude/settings.json)
 ledger  on   keep dead ends and references through compactions (global)
 compact off  let the agent compact between two tasks (default)
-bash    off  send fixable rm confirmations back to the agent (default)
 ```
 
 ## `ysk`: You should know 카드를 Claude에게 자동으로 넘기기
@@ -169,38 +167,6 @@ You should know는 기본으로 꺼져 있으니 `ysk`와 함께 켜 주세요.
 - 크기를 재는 데는 토큰이 들지 않습니다. 정한 크기를 넘으면 직접 입력한 메시지에 판단해 달라는 한 줄을 붙여요. 첨부가 있거나 Remote Control로 보낸 메시지에는 붙지 않습니다.
 - 자동 압축을 이보다 작은 크기로 정해 두었다면(`/autocompact`) 늘 그쪽이 먼저 압축해서 이 기능은 동작하지 않습니다.
 
-## `bash`: 위험한 `rm`을 Claude가 고치게 하기
-
-❌ **켜기 전**
-
-- Claude Code는 bypass 모드에서도 `rm -rf $DIR/*` 같은 명령을 실행하기 전에 묻습니다. 변수가 비어 있으면 엉뚱한 파일이 지워지기 때문이에요.
-- Claude가 명령을 다르게 쓰기만 하면 되는 경우에도, 답할 때까지 작업이 멈춥니다.
-
-✅ **켠 뒤**
-
-- 이 확인을 Claude에게 돌려보내면서 이유와 더 안전하게 쓰는 방법을 알려 줍니다.
-- 지울 파일을 먼저 살펴보고, 이번 작업에서 만들었거나 지워 달라고 한 파일만 지우게 합니다. 사람이 고친 파일이나 누가 만들었는지 모르는 파일은 남기고 알리게 해요.
-- Claude가 명령을 고쳐 쓰고 이어서 진행합니다.
-- 나머지 확인은 그대로 나에게 옵니다. gyu-kit이 명령을 대신 승인하는 일은 없습니다.
-
-👍 **좋은 점**
-
-- 자리를 비운 동안에도 작업이 이어집니다.
-- 명령을 고쳐 써도 풀리지 않는 확인만 나에게 옵니다.
-
-> [!WARNING]
-> 무엇을 지울지는 Claude의 판단에 맡깁니다. 위의 내용은 Claude에게 주는 지시이고, **gyu-kit이 지울 수 있는 범위를 강제로 막지는 않습니다**. bypass 모드에서는 고쳐 쓴 명령이 Claude Code의 검사를 통과하면 묻지 않고 실행돼요. 이 검사는 변수가 비었는지만 보고 어떤 폴더가 들었는지는 보지 않아서 `DIR=$HOME; rm -rf "${DIR:?}"/*`도 통과합니다. 백업이 없다면 이 기능을 켜지 마세요. 범위를 확실히 제한하려면 Claude Code를 [컨테이너나 가상 머신](https://code.claude.com/docs/en/sandbox-environments)에서 실행하세요.
-
-| Claude Code가 묻는 명령 | `bash`를 켜면 |
-| --- | --- |
-| 고쳐 쓰는 방법이 정해진 `rm`과 `rmdir`: 비어 있을 수 있는 변수, 명령 치환, `cd` 뒤의 상대 경로 | 🤖 Claude에게 돌아감 |
-| 해석하지 못한 명령 중 `rm`, `delete`, `unlink` 같은 단어가 없는 것 | 🤖 Claude에게 돌아감 |
-| 해석하지 못한 명령 중 그런 단어가 있는 것 | 🙋 나에게 물음 |
-| 홈 폴더, `/usr` 같은 중요한 폴더 | 🙋 나에게 물음 |
-| 그 밖의 모든 것 | 🙋 나에게 물음 |
-
-확인 창은 영어 문구로 알아봅니다. 업데이트로 문구가 바뀌면 예전처럼 나에게 물어요.
-
 ## 설정 자세히 보기
 
 | 명령 | 하는 일 |
@@ -214,11 +180,11 @@ You should know는 기본으로 꺼져 있으니 `ysk`와 함께 켜 주세요.
 `project`와 `local`로 켜면 `/gyu-kit`이 설정 파일의 `env`에 변수를 적습니다. 직접 적어도 되고, 값은 `on`과 `off`만 인정해요.
 
 ```json
-{ "env": { "GYU_KIT_YSK": "on", "GYU_KIT_LEDGER": "on", "GYU_KIT_COMPACT": "off", "GYU_KIT_BASH": "off" } }
+{ "env": { "GYU_KIT_YSK": "on", "GYU_KIT_LEDGER": "on", "GYU_KIT_COMPACT": "off" } }
 ```
 
 - 같은 변수를 `~/.claude/settings.json`에 적으면 모든 프로젝트에 적용되고, `/gyu-kit ... global`보다 우선합니다.
-- 신뢰하기로 한 저장소가 이 방법으로 `bash` 같은 기능을 켤 수도 있습니다. 어느 파일이 켰는지는 `/gyu-kit`이 보여 주고, `/gyu-kit bash off local`로 끌 수 있어요.
+- 신뢰하기로 한 저장소가 이 방법으로 기능을 켤 수도 있습니다. 어느 파일이 켰는지는 `/gyu-kit`이 보여 주고, `/gyu-kit ledger off local`처럼 끌 수 있어요.
 - 열려 있는 세션에는 저절로 반영됩니다. 다만 프로젝트에서 `compact`를 켰다면 `/reload-plugins`를 실행해야 하고, `/gyu-ysk`로 바꾼 세션은 그 값을 계속 써요.
 
 ## 개인정보

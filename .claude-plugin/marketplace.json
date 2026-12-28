@@ -9,7 +9,7 @@
     {
       "name": "gyu-kit",
       "source": "./",
-      "description": "Four opt-in helpers for long Claude Code sessions: ledger, compact, ysk and bash. Everything is off until you turn it on with /gyu-kit."
+      "description": "Three opt-in helpers for long Claude Code sessions: ledger, compact and ysk. Everything is off until you turn it on with /gyu-kit."
     }
   ]
 }
