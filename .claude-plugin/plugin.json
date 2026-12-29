@@ -1,7 +1,7 @@
 {
   "name": "gyu-kit",
-  "version": "1.1.0",
-  "description": "Three opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact between tasks, and hand You should know notes to the agent. Everything is off until you turn it on with /gyu-kit.",
+  "version": "1.2.0",
+  "description": "Three opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact when its work is done, and hand You should know notes to the agent. Everything is off until you turn it on with /gyu-kit.",
   "author": {
     "name": "CatsMiaow",
     "url": "https://github.com/CatsMiaow"
@@ -19,14 +19,14 @@
     },
     "compact": {
       "type": "boolean",
-      "title": "Let the agent compact between two tasks",
-      "description": "Before unrelated new work, the agent can compact the conversation and carry on with the new task.",
+      "title": "Let the agent compact when its work is done",
+      "description": "At the end of a turn, or before unrelated new work, the agent saves what is open and compacts the conversation.",
       "default": false
     },
     "compactMinTokens": {
       "type": "number",
-      "title": "Smallest conversation to compact between tasks (tokens)",
-      "description": "Smaller conversations are not compacted between tasks. 0 compacts at any size. Same as /gyu-compact 300k.",
+      "title": "Smallest conversation for the agent to compact (tokens)",
+      "description": "The agent does not compact smaller conversations. 0 compacts at any size. Same as /gyu-compact 300k.",
       "default": 300000,
       "min": 0
     },

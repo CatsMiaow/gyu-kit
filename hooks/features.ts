@@ -12,7 +12,7 @@ export type Feature = 'ysk' | 'ledger' | 'compact';
 const FEATURES: Record<Feature, { env: string; about: string }> = {
   ysk: { env: 'GYU_KIT_YSK', about: 'hand You should know notes to the agent' },
   ledger: { env: 'GYU_KIT_LEDGER', about: 'keep dead ends and references through compactions' },
-  compact: { env: 'GYU_KIT_COMPACT', about: 'let the agent compact between two tasks' },
+  compact: { env: 'GYU_KIT_COMPACT', about: 'let the agent compact when its work is done' },
 };
 const isFeature = (name: string): name is Feature => Object.hasOwn(FEATURES, name);
 

@@ -1,5 +1,6 @@
 import type { CommandSpec, EngineInterface, On, PluginOptions } from 'claude-code';
 
+import { TOOL as COMPACT_TOOL } from './compact';
 import { isOn, youShouldKnow } from './features';
 
 const COMMAND = 'gyu-ysk';
@@ -36,6 +37,9 @@ async function takeNote($: EngineInterface, sessionId: string) {
  * call, and when a turn is about to end. `/gyu-ysk` shows or changes this for one session.
  */
 export const ysk = (on: On, options: PluginOptions) => {
+  // The compact tool ends the turn, so the agent would never answer a note given with it. The card waits for what comes next.
+  let isCompacting = false;
+
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const done = await next(e);
     if (done.block !== undefined || done.preventContinuation || !(await isOn($, 'ysk', options))) return done;
@@ -56,7 +60,9 @@ export const ysk = (on: On, options: PluginOptions) => {
   on('classic.PostToolUse', async ($, e, next) => {
     const done = await next(e);
     // Subagents call tools in the same session. The note is for the main agent, which has no agent_id.
-    if (e.agent_id !== undefined || done.preventContinuation || !(await isOn($, 'ysk', options))) return done;
+    if (e.agent_id !== undefined) return done;
+    isCompacting = e.tool_name === COMPACT_TOOL;
+    if (isCompacting || done.preventContinuation || !(await isOn($, 'ysk', options))) return done;
     const note = await takeNote($, e.session_id).catch(() => undefined);
 
     return note === undefined ? done : { ...done, additionalContext: [...(done.additionalContext ?? []), note] };
@@ -64,6 +70,11 @@ export const ysk = (on: On, options: PluginOptions) => {
 
   on('classic.Stop', async ($, e, next) => {
     const done = await next(e);
+    if (isCompacting) {
+      isCompacting = false;
+
+      return done;
+    }
     // If a Stop hook already keeps the turn going, let it end now. The card is handed over with the next message.
     if (done.block !== undefined || done.preventContinuation || e.stop_hook_active || !(await isOn($, 'ysk', options))) return done;
     const note = await takeNote($, e.session_id).catch(() => undefined);

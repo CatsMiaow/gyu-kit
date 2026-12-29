@@ -6,7 +6,7 @@ A Claude Code plugin that takes over the small jobs you do by hand in long sessi
 | --- | --- | --- |
 | [`ysk`](#ysk-send-you-should-know-notes-to-claude-automatically) | Watch for You should know cards and send them to Claude | Claude gets the notes while it works |
 | [`ledger`](#ledger-keep-rejected-approaches-through-compaction) | Explain again what you already ruled out, after each compaction | Rejected approaches and sources are carried over |
-| [`compact`](#compact-let-claude-compact-between-tasks) | Check the context after each task and type `/compact` | Claude compacts by itself before it starts unrelated work |
+| [`compact`](#compact-let-claude-compact-when-its-work-is-done) | Check the context after each task and type `/compact` | Claude saves what is open and compacts by itself when it stops working |
 
 All three stay off until you turn them on.
 
@@ -47,7 +47,7 @@ Name the feature, `on` or `off`, and where it should apply:
 ```text
 ysk     on   hand You should know notes to the agent (.claude/settings.json)
 ledger  on   keep dead ends and references through compactions (global)
-compact off  let the agent compact between two tasks (default)
+compact off  let the agent compact when its work is done (default)
 ```
 
 ## `ysk`: send You should know notes to Claude automatically
@@ -127,7 +127,7 @@ A record looks like this. The labels are always in English, the text is in the l
 - The record belongs to one conversation. `/clear` and new sessions start empty.
 - It reminds Claude but does not block anything. For something that must never happen, use a permission rule or a hook.
 
-## `compact`: let Claude compact between tasks
+## `compact`: let Claude compact when its work is done
 
 ❌ **Without `compact`**
 
@@ -137,16 +137,18 @@ A record looks like this. The labels are always in English, the text is in the l
 
 ✅ **With `compact`**
 
-- When you send a request, gyu-kit first looks at the size of the conversation. Below the set size it does nothing.
-- Only above that size does Claude judge two things: whether the earlier work is wrapped up, with commits and documents done, and whether the request is unrelated to it.
-- If both are true, Claude compacts by itself and goes on with the new request.
-- If you ask about the earlier work or want it changed, Claude carries on without compacting. If the conversation keeps growing, Claude Code's automatic compaction takes over.
+- When Claude finishes a turn, gyu-kit looks at the size of the conversation. Below the set size it does nothing.
+- Above that size, Claude writes down what is still open, such as decisions and questions for you, and compacts right away. You do not have to send a message first.
+- It does the same when it ends a turn to wait for your answer or for background agents. The agents keep running and report back afterwards.
+- If you are going through something with Claude step by step, it does not compact. gyu-kit asks again once the conversation has grown by 50k tokens.
+- If you send an unrelated request before that, Claude compacts first and then goes on with the request.
 - If `ledger` is on too, its record is carried over.
 
 👍 **What you gain**
 
 - You do not have to watch the context or type `/compact`.
-- Claude compacts when the earlier work is done, not halfway through it.
+- Claude compacts when it stops working, not halfway through a task.
+- When you come back after a break, the conversation is already small.
 - The next task starts with a small conversation, so each step uses fewer tokens.
 
 **Set the size**
@@ -161,11 +163,11 @@ The size applies to all your projects. The minimum is `10k`, and `0` means any s
 
 **Keep in mind**
 
-- It does not compact as soon as a task ends, because your next question may need the details.
+- After Claude compacts, it answers from the summary. If you ask for a detail that is not in it, Claude has to look at the files again.
 - To stop a compaction, press Esc. Send "continue" to do the new task without compacting.
 - It works in interactive sessions, not with `claude -p` or in subagents.
-- Checking the size uses no tokens. Above the set size, gyu-kit adds a line to each message you type, to ask Claude for its judgement. Messages from Remote Control get it too, messages with an attachment do not.
-- If automatic compaction is set to a smaller size than this one (see `/autocompact`), that always runs first and this feature does nothing.
+- Checking the size uses no tokens. Above the set size, gyu-kit asks Claude at the end of a turn, which takes one more reply, and adds a line to each message you type, here or through Remote Control. Messages with an attachment do not get that line.
+- If automatic compaction is set to a smaller size than this one (see `/autocompact`), that usually runs first and leaves this feature little to do.
 
 ## Settings in detail
 

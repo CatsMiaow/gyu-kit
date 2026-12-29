@@ -103,6 +103,21 @@ test('at the end of a turn, passes the note by blocking the stop, but does not k
   expect(seen.runs).toHaveLength(1);
 });
 
+test('leaves the card for later when the agent compacts, which ends the turn', ON, async ($, on) => {
+  world(on);
+  const seen = script(on, { exitCode: 0, stdout: CARD, stderr: '' });
+
+  const compacting = { ...tool, tool_name: 'mcp__gyu-kit__compact_before_next' };
+  expect((await $.classic.PostToolUse(compacting)).additionalContext).toBeUndefined();
+  expect((await $.classic.Stop({ stop_hook_active: false })).block).toBeUndefined();
+  expect(seen.runs).toHaveLength(0);
+  expect((await $.classic.UserPromptSubmit({ prompt: 'hi' })).additionalContext).toHaveLength(1);
+  // The conversation was too small, so the turn went on.
+  await $.classic.PostToolUse(compacting);
+  await $.classic.PostToolUse(tool);
+  expect((await $.classic.Stop({ stop_hook_active: false })).block).toContain('Title');
+});
+
 test('takes nothing for a subagent', ON, async ($, on) => {
   world(on);
   const seen = script(on, { exitCode: 0, stdout: CARD, stderr: '' });

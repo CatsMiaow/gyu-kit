@@ -16,7 +16,17 @@ const end = ($: Engine, reason: 'answer' | 'aborted' = 'answer', agentId?: strin
 
 // Stands in for the engine: records compactions and sent prompts in order.
 function engine(on: On, compact: () => void = () => undefined, tokens = 300_000) {
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000, tokens } } }) as never);
+  const size = { tokens, fixed: 0, session: 's1' };
+  on('session.usage', () => {
+    const categories = [
+      { id: 'system_prompt', kind: 'used', tokens: size.fixed },
+      { id: 'messages', kind: 'used', tokens: size.tokens - size.fixed },
+      { id: 'free_space', kind: 'free', tokens: 1_000_000 - size.tokens },
+    ];
+
+    return { value: { startedAt: 0, context: { window: 1_000_000, tokens: size.tokens, breakdown: { categories } } } } as never;
+  });
+  on('session.id', () => ({ value: size.session }));
   const box = { text: '' };
   const seen: string[] = [];
   const prompts: (readonly string[])[] = [];
@@ -45,6 +55,7 @@ function engine(on: On, compact: () => void = () => undefined, tokens = 300_000)
 
   return {
     seen,
+    size,
     box,
     prompts,
     later: async () => {
@@ -100,9 +111,18 @@ test('does not compact when a turn of a subagent ends', ON, async ($, on) => {
   expect(seen).toHaveLength(2);
 });
 
-test('refuses an empty task and calls from a subagent', ON, async ($, on) => {
+test('with an empty task, compacts and sends nothing', ON, async ($, on) => {
+  const { seen, later } = engine(on);
+  expect(await $.tool.call({ tool: TOOL, next: ' ' })).toMatchObject({ isEnd: true });
+  await end($);
+  await later();
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toContain('compact Keep the questions');
+});
+
+test('refuses a missing task and calls from a subagent', ON, async ($, on) => {
   engine(on);
-  expect((await $.tool.call({ tool: TOOL, next: ' ' })).text).toContain('`next` is empty');
+  expect((await $.tool.call({ tool: TOOL } as never)).text).toContain('`next` is missing');
   expect((await $.tool.call({ tool: TOOL, next: 'x', agentId: 'a1' })).text).toContain('main conversation');
 });
 
@@ -135,6 +155,16 @@ test('after Esc, clears the command that came back to the prompt box and does no
   await end($);
   await later();
   expect(seen).toHaveLength(1);
+  expect(box.text).toBe('');
+});
+
+test('after Esc, clears the command that came back when there was no task either', ON, async ($, on) => {
+  const { box, later } = engine(on, () => {
+    box.text = '/compact Keep the questions the user has yet to answer, and what to do when each piece of background work reports back.';
+  });
+  await $.tool.call({ tool: TOOL, next: '' });
+  await end($);
+  await later();
   expect(box.text).toBe('');
 });
 
@@ -243,4 +273,103 @@ test('adds no reminder while the feature is off, or while the session does not h
   const { prompts } = engine(on);
   await submit($);
   expect(prompts).toEqual([[]]);
+});
+
+const stop = ($: Engine, more: Partial<Parameters<Engine['classic']['Stop']>[0]> = {}) => $.classic.Stop({ stop_hook_active: false, ...more });
+
+test('at the end of a turn, asks once to compact, and again only after the conversation has grown', ON, async ($, on) => {
+  const { size } = engine(on);
+  on('classic.Stop', () => ({}));
+  await begin($, on)();
+  expect((await stop($)).block).toContain('about 300k tokens');
+  // The agent held off, and the turn ends again.
+  expect((await stop($, { stop_hook_active: true })).block).toBeUndefined();
+  size.tokens = 349_999;
+  expect((await stop($)).block).toBeUndefined();
+  size.tokens = 350_000;
+  expect((await stop($)).block).toContain('about 350k tokens');
+  // Compacted, then grown again.
+  size.tokens = 30_000;
+  expect((await stop($)).block).toBeUndefined();
+  size.tokens = 300_000;
+  expect((await stop($)).block).toContain('about 300k tokens');
+});
+
+const ANY_SIZE = { options: { compact: true, compactMinTokens: 0 } };
+test('asks again by the new size after a compaction, even if no turn ended in between', ANY_SIZE, async ($, on) => {
+  const { size } = engine(on, undefined, 200_000);
+  const messages = [{ role: 'user' as const, text: 'Summary', toolUses: [] }];
+  let done: object = { messages, tokensAfter: 30_000 };
+  on('classic.Stop', () => ({}));
+  on('session.compact', () => done as never);
+  const compacted = () => $.session.compact({ trigger: 'manual', messages });
+  await begin($, on)();
+  expect((await stop($)).block).toContain('about 200k tokens');
+  // The size after a compaction leaves out the system prompt, tools and memory files.
+  size.fixed = 70_000;
+  await compacted();
+  size.tokens = 100_000;
+  expect((await stop($)).block).toBeUndefined();
+  size.tokens = 149_999;
+  expect((await stop($)).block).toBeUndefined();
+  size.tokens = 190_000;
+  expect((await stop($)).block).toContain('about 190k tokens');
+  // A compaction that did not happen changes nothing.
+  done = { skip: 'not now' };
+  await compacted();
+  size.tokens = 200_000;
+  expect((await stop($)).block).toBeUndefined();
+});
+
+test('asks anew in another conversation, such as a resumed one', ON, async ($, on) => {
+  const { size } = engine(on, undefined, 500_000);
+  on('classic.Stop', () => ({}));
+  await begin($, on)();
+  expect((await stop($)).block).toContain('about 500k tokens');
+  size.tokens = 400_000;
+  expect((await stop($)).block).toBeUndefined();
+  size.session = 's2';
+  expect((await stop($)).block).toContain('about 400k tokens');
+});
+
+test('says that background work is no reason to wait, only when there is some', ON, async ($, on) => {
+  const { size } = engine(on);
+  on('classic.Stop', () => ({}));
+  await begin($, on)();
+  expect((await stop($, { background_tasks: [{}, {}] as never })).block).toContain('still running: 2');
+  size.tokens = 400_000;
+  expect((await stop($)).block).not.toContain('still running');
+});
+
+test('does not ask at the end of a turn in a small conversation, for a subagent, or once the tool was called', ON, async ($, on) => {
+  const { size } = engine(on, undefined, 299_999);
+  on('classic.Stop', () => ({}));
+  const start = begin($, on);
+  // The session does not have the tool yet.
+  size.tokens = 300_000;
+  expect((await stop($)).block).toBeUndefined();
+  await start();
+  size.tokens = 299_999;
+  expect((await stop($)).block).toBeUndefined();
+  size.tokens = 300_000;
+  expect((await stop($, { agent_id: 'a1' })).block).toBeUndefined();
+  await $.tool.call({ tool: TOOL, next: '' });
+  expect((await stop($)).block).toBeUndefined();
+});
+
+test('leaves a turn alone that another Stop hook keeps going, and asks when it ends', ON, async ($, on) => {
+  engine(on);
+  let block: string | undefined = 'Run the tests first';
+  on('classic.Stop', () => (block === undefined ? {} : { block }));
+  await begin($, on)();
+  expect((await stop($)).block).toBe('Run the tests first');
+  block = undefined;
+  expect((await stop($, { stop_hook_active: true })).block).toContain('about 300k tokens');
+});
+
+test('does not ask at the end of a turn while the feature is off', async ($, on) => {
+  engine(on);
+  on('classic.Stop', () => ({}));
+  await begin($, on)();
+  expect((await stop($)).block).toBeUndefined();
 });
