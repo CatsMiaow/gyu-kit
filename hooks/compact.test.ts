@@ -215,6 +215,15 @@ test('reminds the agent of the tool, with the size, only in a large conversation
   expect(prompts.at(-1)?.at(-1)).toContain('about 300k tokens');
 });
 
+test('reminds the agent for messages from Remote Control too, but not for reports from the background', ON, async ($, on) => {
+  const { prompts } = engine(on);
+  await begin($, on)();
+  await submit($, { origin: { kind: 'bridge' } });
+  expect(prompts.at(-1)).toHaveLength(1);
+  await submit($, { origin: { kind: 'task-notification' } });
+  expect(prompts.at(-1)).toHaveLength(0);
+});
+
 test('adds no reminder below the size', ON, async ($, on) => {
   const { prompts } = engine(on, undefined, 299_999);
   await begin($, on)();

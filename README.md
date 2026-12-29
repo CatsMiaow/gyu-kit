@@ -164,7 +164,7 @@ The size applies to all your projects. The minimum is `10k`, and `0` means any s
 - It does not compact as soon as a task ends, because your next question may need the details.
 - To stop a compaction, press Esc. Send "continue" to do the new task without compacting.
 - It works in interactive sessions, not with `claude -p` or in subagents.
-- Checking the size uses no tokens. Above the set size, gyu-kit adds a line to each message you type, to ask Claude for its judgement. Messages with an attachment or from Remote Control do not get that line.
+- Checking the size uses no tokens. Above the set size, gyu-kit adds a line to each message you type, to ask Claude for its judgement. Messages from Remote Control get it too, messages with an attachment do not.
 - If automatic compaction is set to a smaller size than this one (see `/autocompact`), that always runs first and this feature does nothing.
 
 ## Settings in detail

@@ -89,8 +89,9 @@ export const compact = (on: On, options: PluginOptions) => {
     return next(e);
   });
 
-  // Only what the user typed: the task this plugin sends after compacting needs no reminder. An attachment would not survive the compaction.
-  on('prompt.submit', { origin: { kind: 'composer' } }, async ($, e, next) => {
+  // Only what the user typed, here or through Remote Control: the task this plugin sends after compacting needs no reminder. An
+  // attachment would not survive the compaction.
+  on('prompt.submit', { origin: [{ kind: 'composer' }, { kind: 'bridge' }] }, async ($, e, next) => {
     if (!hasTool || e.command !== undefined || (e.attachments?.length ?? 0) > 0 || !(await isOn($, 'compact', options))) return next(e);
     const tokens = await sizeOf($);
     if (tokens === undefined || tokens < minTokens) return next(e);
