@@ -14,6 +14,8 @@ export const yskCommand: CommandSpec = {
 /** Takes the card that is on screen in this session, if any, and words it for the agent. */
 async function takeNote($: EngineInterface, sessionId: string) {
   const { exitCode, stdout, stderr } = await $.process.run(['node', `${$.plugin.root}/hooks/take-note.mjs`, sessionId], {
+    // The session's own folder may be gone, such as a worktree that was removed. Nothing can be started from there.
+    cwd: $.plugin.root,
     timeoutMs: 10_000,
   });
   // Node prints the failing source line first; the message is on the line that starts with the error's name.

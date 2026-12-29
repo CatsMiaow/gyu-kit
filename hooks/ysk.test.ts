@@ -60,9 +60,10 @@ test('refuses any other argument', async ($, on) => {
 const CARD = JSON.stringify({ tag: 'Heads up', title: 'Title', note: 'Heads up: One line\n\n**Title**' });
 /** Stands in for the script that takes the card, and records each time it runs. */
 function script(on: On, answer: { exitCode: number; stdout: string; stderr: string }) {
-  const seen = { runs: [] as (readonly string[])[], shown: [] as string[] };
+  const seen = { runs: [] as (readonly string[])[], folders: [] as (string | undefined)[], shown: [] as string[] };
   on('process.run', (_, e) => {
     seen.runs.push(e.argv);
+    seen.folders.push(e.init?.cwd);
 
     return { value: answer as never };
   });
@@ -88,6 +89,8 @@ test('adds the note to a message and to the result of a tool, and shows the user
   expect(sent.additionalContext?.[0]).toContain('> Heads up: One line\n>\n> **Title**');
   expect((await $.classic.PostToolUse({ ...tool, session_id: 's1' })).additionalContext).toHaveLength(1);
   expect(seen.runs[0]?.at(-1)).toBe('s1');
+  // Not in the session's folder, which may have been removed.
+  expect(seen.runs[0]?.[1]).toBe(`${seen.folders[0]}/hooks/take-note.mjs`);
   expect(seen.shown[0]).toBe('Heads up note handed to the agent: Title');
 });
 
