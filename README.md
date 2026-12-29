@@ -105,7 +105,7 @@ The first command opens the `/plugin` menu. Close it with Esc to apply the chang
 - Every compaction also records rejected approaches, and conclusions with their source. Later compactions copy these lines word for word.
 - Recent items stay in the conversation. Older ones move to a file, sorted by topic, and Claude keeps a short index of it.
 - When a message or a tool call mentions the same option, path or identifier as an older item, Claude is shown that item again.
-- An automatic compaction that would start in the middle of a turn waits until the turn ends, as long as more than 100k tokens are free.
+- If autocompact is about to start in the middle of a turn, it waits until the turn ends, as long as more than 100k tokens are free.
 
 👍 **What you gain**
 
@@ -133,7 +133,7 @@ A record looks like this. The labels are always in English, the text is in the l
 
 - Claude Code sends the whole conversation with every request, including tasks you finished long ago.
 - After each task, you have to check how full the context is and type `/compact` yourself.
-- Automatic compaction goes by size alone, so it can start in the middle of a task.
+- Autocompact goes by size alone. It can start in the middle of a task, or wait until you send your next message.
 
 ✅ **With `compact`**
 
@@ -151,9 +151,22 @@ A record looks like this. The labels are always in English, the text is in the l
 - When you come back after a break, the conversation is already small.
 - The next task starts with a small conversation, so each step uses fewer tokens.
 
+**Why not just use autocompact?**
+
+Autocompact is there to keep a conversation from filling up. `gyu-compact` picks a good moment, and saves what is still open first.
+
+| | `autocompact` | `gyu-compact` |
+| --- | --- | --- |
+| When it starts | Before the next request once the size is reached: in the middle of a task, or after you send your next message | As soon as Claude finishes a turn |
+| Before compacting | Goes straight to the summary | Claude writes down decisions and questions still waiting for you |
+| While you go through something step by step | Compacts anyway | Claude can hold off |
+| When you step away | Idle compaction can run after about an hour | Already compacted |
+
+Keep autocompact on. A very long turn can fill the context before `gyu-compact` gets its chance.
+
 **Set the size**
 
-This starts at 300k tokens, because a small conversation gains little from compacting. A 200k context window never gets there, so set a lower size:
+This starts at 300k tokens. A smaller conversation gains little from compacting, and on current models with a 1M context window autocompact starts near 400k by default, so `gyu-compact` has room to go first. A 200k context window never gets to 300k, so set a lower size:
 
 ```text
 /gyu-compact 120k
@@ -167,7 +180,7 @@ The size applies to all your projects. The minimum is `10k`, and `0` means any s
 - To stop a compaction, press Esc. Send "continue" to do the new task without compacting.
 - It works in interactive sessions, not with `claude -p` or in subagents.
 - Checking the size uses no tokens. Above the set size, gyu-kit asks Claude at the end of a turn, which takes one more reply, and adds a line to each message you type, here or through Remote Control. Messages with an attachment do not get that line.
-- If automatic compaction is set to a smaller size than this one (see `/autocompact`), that usually runs first and leaves this feature little to do.
+- If autocompact is set to a smaller size than this one (see `/autocompact`), that usually runs first and leaves this feature little to do.
 
 ## Settings in detail
 
@@ -201,7 +214,3 @@ claude plugin marketplace remove catsmiaow
 ```
 
 The `GYU_KIT_*` variables in your settings files and the `.claude/gyu-kit/` folders stay. Delete them by hand.
-
-## License
-
-[MIT](LICENSE)
