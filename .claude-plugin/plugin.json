@@ -1,6 +1,6 @@
 {
   "name": "gyu-kit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Three opt-in helpers for Claude Code: keep rejected approaches and sources through compactions, let the agent compact when its work is done, and hand You should know notes to the agent. Everything is off until you turn it on with /gyu-kit.",
   "author": {
     "name": "CatsMiaow",

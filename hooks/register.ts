@@ -16,6 +16,7 @@ export const register: Register = (on, options) => {
 
   features(on, options);
   ysk(on, options);
-  ledger(on, options);
+  // Before `ledger`, which would otherwise prepare for a compaction that `compact` skips.
   compact(on, options);
+  ledger(on, options);
 };

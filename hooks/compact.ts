@@ -35,6 +35,10 @@ const atRest = (tokens: number, running: number) =>
     `Hold off only if the user is in the middle of going through something with you and a summary would lose the details. Waiting for an answer is not such a case. If you hold off, say why in one short line, in the language of the conversation.`,
   ].join('\n\n');
 
+/** Tells the agent of a call that a message got ahead of, and what to do with the task it passed on. */
+const cameFirst = (task: string, what: string) =>
+  `You called ${TOOL} earlier, but a message came in first, so nothing was compacted.${task === '' ? '' : ` The task you passed on then was not sent either. If it is still wanted and not done, ${what}. The task was:\n\n${task}`}`;
+
 const COMMAND = 'gyu-compact';
 export const compactCommand: CommandSpec = {
   name: COMMAND,
@@ -71,24 +75,37 @@ async function fixedPart($: EngineInterface) {
   return rows.reduce((sum, { id, kind, tokens }) => (kind === 'used' && id !== 'messages' ? sum + tokens : sum), 0);
 }
 
+/** A compaction that the agent asked for and that has not started. It is late once another turn starts first. */
+interface Request {
+  task: string;
+  args: string;
+  isLate: boolean;
+}
+const requestFor = (task: string): Request => ({
+  task,
+  args: task === '' ? PAUSE : `${HINT} ${task.replace(/\s+/g, ' ').slice(0, 200)}`.trim(),
+  isLate: false,
+});
+
 /** Compacts, then sends the task, if there is one, even if compaction was blocked or failed. Sends nothing if the user pressed Esc. */
-async function compactThen($: EngineInterface, task: string) {
+async function compactThen($: EngineInterface, request: Request, onDone: () => void) {
+  const { task, args } = request;
   // Compaction only runs between turns, and the hook that calls this is still inside one.
   await $.clock.sleep(200);
   // Not `$.session.compact`: a plugin's own hooks do not hear its own call, so the ledger would be left out.
-  const args = task === '' ? PAUSE : `${HINT} ${task.replace(/\s+/g, ' ').slice(0, 200)}`;
-  await $.command.run({ command: 'compact', args }).catch(() => undefined);
+  if (!request.isLate) await $.command.run({ command: 'compact', args }).catch(() => undefined);
+  onDone();
   // After Esc the engine still reports success, but puts the stopped command back into the prompt box.
   // Left there, it would be joined with whatever the user types next.
   await $.clock.sleep(300);
   const box = await $.prompt.read().catch(() => undefined);
   if (box?.text.startsWith(`/compact ${task === '' ? PAUSE : HINT}`)) {
     await $.prompt.fill({ text: '' }).catch(() => undefined);
-    $.ui.toast(`Compaction stopped.${task === '' ? '' : ' Send "continue" to start the next task.'}`);
+    $.ui.toast(`Compaction stopped.${task === '' || request.isLate ? '' : ' Send "continue" to start the next task.'}`);
 
     return;
   }
-  if (task === '') return;
+  if (task === '' || request.isLate) return;
   await $.prompt.submit({ text: `The earlier work is finished. This is the next task; skip any part that is already done.\n\n${task}` });
 }
 
@@ -99,11 +116,23 @@ async function compactThen($: EngineInterface, task: string) {
 export const compact = (on: On, options: PluginOptions) => {
   const minTokens = Number(options.compactMinTokens);
   let upcoming: string | undefined;
+  // In the order they were made. The engine holds `/compact` back while a turn runs, so an older one can still be there.
+  const requests = new Set<Request>();
+  // The `next` of a late request, until the agent has heard that it was not sent.
+  let postponed: string | undefined;
   // The size from which the agent is asked at the end of a turn. It also keeps the question from holding a turn open twice.
   let askAt = minTokens;
-  let askedIn: string | undefined;
+  let seenIn: string | undefined;
   // Turned on for a project in the middle of a session, the feature is on before the tool is there.
   let hasTool = false;
+  // After /clear or a resume this is another conversation: nothing that was asked or passed on before belongs to it.
+  const follow = (session: string | undefined) => {
+    if (seenIn !== undefined && session !== seenIn) {
+      askAt = minTokens;
+      postponed = undefined;
+    }
+    seenIn = session;
+  };
 
   // Interactive sessions only: a headless one refuses to compact between turns and closes when its turn ends, which would lose the task.
   on('session.start', { isInteractive: true }, async ($, e, next) => {
@@ -134,23 +163,50 @@ export const compact = (on: On, options: PluginOptions) => {
   // background agents ends a turn too. The matcher is always true: `ysk` already listens to this event without one.
   on('classic.Stop', { hook_event_name: 'Stop' }, async ($, e, next) => {
     const done = await next(e);
-    if (!hasTool || upcoming !== undefined || e.agent_id !== undefined) return done;
-    if (done.block !== undefined || done.preventContinuation || !(await isOn($, 'compact', options))) return done;
+    if (!hasTool || e.agent_id !== undefined) return done;
+    follow(await $.session.id().catch(() => undefined));
+    if (upcoming !== undefined || done.block !== undefined || done.preventContinuation || !(await isOn($, 'compact', options))) return done;
     const tokens = await sizeOf($);
     if (tokens === undefined) return done;
-    // Cleared, resumed or cut down to a small size since the last question: this is another conversation.
-    const session = await $.session.id().catch(() => undefined);
-    if (tokens < minTokens || session !== askedIn) askAt = minTokens;
-    askedIn = session;
-    if (tokens < askAt) return done;
-    askAt = tokens + ASK_AGAIN;
+    const task = postponed;
+    postponed = undefined;
+    if (tokens < minTokens) askAt = minTokens;
+    if (tokens < askAt) {
+      if (!task) return done;
+      const note = cameFirst(task, 'do it now, in this turn. If not, just end your turn: the user has already seen your answer');
 
-    return { ...done, block: atRest(tokens, e.background_tasks?.length ?? 0) };
+      return { ...done, block: `(From the gyu-kit plugin) ${note}` };
+    }
+    askAt = tokens + ASK_AGAIN;
+    const question = atRest(tokens, e.background_tasks?.length ?? 0);
+    if (task === undefined) return { ...done, block: question };
+    const note = cameFirst(task, 'include what is left of it in `next`, or do it now if you hold off');
+
+    return { ...done, block: `${question}\n\n${note}` };
+  });
+
+  // A message that arrives just as the agent calls the tool goes first, and its turn can be a long one. Compacting after it would
+  // come at a size and with a `next` that no longer fit, so that turn ends with the question instead. The matcher is always true:
+  // `ledger` already listens to this event without one.
+  on('turn.start', { turnId: /./ }, async ($, e, next) => {
+    const waiting = e.agentId === undefined ? [...requests].find(({ isLate }) => !isLate) : undefined;
+    if (waiting !== undefined) {
+      waiting.isLate = true;
+      postponed = waiting.task;
+      askAt = minTokens;
+    }
+
+    return next(e);
   });
 
   // Whoever compacted, the next question counts from the new size. Where that is already above the limit, asking at once would
   // compact after every turn.
   on('session.compact', { trigger: ['manual', 'auto', 'plugin'] }, async ($, e, next) => {
+    const [request] = requests;
+    if (request !== undefined && e.agentId === undefined && e.instructions?.startsWith(request.args)) {
+      requests.delete(request);
+      if (request.isLate) return { skip: 'gyu-kit: a message came in before this compaction' };
+    }
     const done = await next(e);
     if (e.agentId !== undefined || done.skip !== undefined) return done;
     // `tokensAfter` counts the messages alone.
@@ -190,6 +246,11 @@ export const compact = (on: On, options: PluginOptions) => {
     if (typeof e.next !== 'string')
       return { deny: '`next` is missing. Pass the whole next task, or an empty string if there is nothing to start now.' };
     const task = e.next.trim();
+    follow(await $.session.id().catch(() => undefined));
+    const lost = postponed;
+    postponed = undefined;
+    // The agent still believes that the task of its earlier call is on its way, so it would leave it out here.
+    if (lost) return { deny: cameFirst(lost, 'call the tool again with that task added to `next`. If not, repeat your call') };
     const tokens = await sizeOf($);
     // With the size unknown, the agent's judgement stands.
     if (tokens !== undefined && tokens < minTokens) {
@@ -205,12 +266,14 @@ export const compact = (on: On, options: PluginOptions) => {
   });
 
   on('turn.complete', { reason: ['answer', 'aborted', 'refusal', 'error'] }, async ($, e, next) => {
-    const result = await next(e);
-    if (e.agentId !== undefined || upcoming === undefined) return result;
-    const task = upcoming;
+    if (e.agentId !== undefined || upcoming === undefined) return next(e);
+    const request = requestFor(upcoming);
     upcoming = undefined;
+    // Before `next`: the next turn can start while other plugins are still busy with the end of this one.
     // A turn the user stopped does not start the next task either.
-    if (e.reason !== 'aborted') void compactThen($, task);
+    if (e.reason !== 'aborted') requests.add(request);
+    const result = await next(e);
+    if (e.reason !== 'aborted') void compactThen($, request, () => requests.delete(request));
 
     return result;
   });
